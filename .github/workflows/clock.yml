@@ -22,6 +22,8 @@ jobs:
       deployment: false
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main  # the newest commit: a run that waited in a queue or on the timer must not act on old data
       - id: aqi
         run: python3 test_fetch.py && python3 fetch.py --check
       - name: Take the AQI reading

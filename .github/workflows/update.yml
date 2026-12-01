@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main  # the newest commit: a run that waited in a queue or on the timer must not act on old data
       - run: python3 test_fetch.py && python3 fetch.py ${{ github.event_name == 'schedule' && '--if-due' || '' }}
       - run: |
           git config user.name "vivekkumarq"
