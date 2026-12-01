@@ -1,0 +1,41 @@
+name: clock
+# GitHub's own scheduler is best-effort: on 30 Nov and 1 Dec 2026 it started scheduled runs about 14 hours
+# late. So this workflow keeps its own time. Each run waits 30 minutes on the `clock` environment's wait
+# timer (no runner is used while waiting), starts update-aqi when the 06:00 or 18:00 IST reading is due,
+# starts any private repository workflow that is due (wake.py), and then starts the next run.
+# The cron only restarts the chain if it ever stops; when two chains overlap, only the newest continues.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "11 */2 * * *"
+permissions:
+  actions: write
+  contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    environment:
+      name: clock  # its wait timer (30 minutes) is the clock's interval
+      deployment: false
+    steps:
+      - uses: actions/checkout@v5
+      - id: aqi
+        run: python3 test_fetch.py && python3 fetch.py --check
+      - name: Take the AQI reading
+        if: steps.aqi.outputs.run == 'true'
+        run: gh workflow run update.yml
+      - name: Start private repository workflows that are due
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.CLOCK_TOKEN }}
+          CLOCK_TARGETS: ${{ secrets.CLOCK_TARGETS }}
+        run: python3 test_wake.py && python3 wake.py
+      - name: Start the next tick, unless a newer one is already waiting
+        if: always()
+        run: |
+          newer=$(gh run list --workflow clock.yml --limit 20 --json databaseId,status \
+            --jq "[.[] | select(.status != \"completed\" and .databaseId > ${GITHUB_RUN_ID})] | length")
+          if [ "$newer" = 0 ]; then gh workflow run clock.yml; else echo "a newer tick is waiting; this chain ends here"; fi

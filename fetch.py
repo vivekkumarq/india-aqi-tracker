@@ -58,19 +58,37 @@ def get(url):
     raise SystemExit("Open-Meteo unreachable, no snapshot written")
 
 
-def recorded_recently(hours=3):
-    """True when the newest snapshot is younger than `hours`, so a retry run has nothing to do."""
-    names = sorted(p for p in os.listdir("data/snapshots") if p.endswith(".json"))
+SLOTS = (6, 18)  # a reading is due at 06:00 and at 18:00 IST
+
+
+def last_slot(now):
+    """The most recent 06:00 or 18:00 IST at or before `now`."""
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(t for day in (midnight - timedelta(days=1), midnight) for h in SLOTS
+               if (t := day + timedelta(hours=h)) <= now)
+
+
+def due(names, now):
+    """True when no snapshot (named YYYY-MM-DD_HHMM.json, IST) has been taken since the most recent slot."""
     if not names:
-        return False
-    last = datetime.strptime(names[-1][:-5], "%Y-%m-%d_%H%M").replace(tzinfo=IST)
-    return datetime.now(IST) - last < timedelta(hours=hours)
+        return True
+    last = datetime.strptime(max(names)[:-5], "%Y-%m-%d_%H%M").replace(tzinfo=IST)
+    return last < last_slot(now)
 
 
 def main():
-    if "--if-due" in sys.argv and recorded_recently():
-        print("A reading from the last 3 hours already exists; nothing to do.")
-        return
+    # --check only answers whether a reading is due (for the clock workflow); --if-due fetches only then.
+    if "--check" in sys.argv or "--if-due" in sys.argv:
+        now = datetime.now(IST)
+        run = due([p for p in os.listdir("data/snapshots") if p.endswith(".json")], now)
+        print(f"{now:%Y-%m-%d %H:%M} IST: reading {'due' if run else 'already taken'} for the {last_slot(now):%H:%M} slot")
+        if "--check" in sys.argv:
+            if os.environ.get("GITHUB_OUTPUT"):
+                with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                    out.write(f"run={'true' if run else 'false'}\n")
+            return
+        if not run:
+            return
     cities = json.load(open("data/cities.json", encoding="utf-8"))
     rows = []
     for start in range(0, len(cities), 100):

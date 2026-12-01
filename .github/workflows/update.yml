@@ -1,8 +1,8 @@
 name: update-aqi
 on:
   schedule:
-    # About 06:00 and 18:00 IST, each followed by two retries in case GitHub skips a run.
-    # Odd minutes on purpose: GitHub delays runs queued at busy minutes like :00 and :30 by hours.
+    # The clock workflow starts this run soon after 06:00 and 18:00 IST. These crons are only a backstop
+    # (GitHub has been starting them hours late); with --if-due they exit when the slot's reading exists.
     - cron: "23 0 * * *"
     - cron: "8 1 * * *"
     - cron: "53 1 * * *"
